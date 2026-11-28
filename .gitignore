@@ -2,3 +2,8 @@
 /node_modules/
 __pycache__/
 .local-tests/
+
+# Arkhe web & Vercel
+.vercel
+.env.local
+dist/

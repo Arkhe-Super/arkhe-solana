@@ -1,0 +1,48 @@
+{
+  "schema": "pay.sh/catalog-entry/v1",
+  "id": "arkhe-verify-x402",
+  "name": "Arkhe Verify (Portable Receipt Verifier)",
+  "tagline": "Pay-per-verification HTTP x402 + MCP endpoint over Arkhe Verify (arkhe-receipt/v1, Ed25519 + Merkle + invariant discharge) with 100% offline re-verifiability.",
+  "protocol": "x402-v2",
+  "networks": [
+    "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
+  ],
+  "asset": {
+    "symbol": "USDC",
+    "decimals": 6,
+    "devnetMint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+  },
+  "endpoints": [
+    {
+      "method": "POST",
+      "path": "/v1/verify",
+      "description": "Recompute one arkhe-receipt/v1 against caller-supplied trust.json and digests. Counts 1 unit for PASS, FAIL, or INCONCLUSIVE (I8). PASS never authorizes an effect (I2)."
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "description": "Gateway and upstream arkhe-provenance-mcp health status."
+    },
+    {
+      "method": "GET",
+      "path": "/.well-known/x402.json",
+      "description": "Machine-readable x402 pricing and settlement descriptor."
+    }
+  ],
+  "mcp": {
+    "transport": "stdio",
+    "command": "node",
+    "args": ["solana/arkhe-verify-x402/src/mcp-server.ts"],
+    "tools": [
+      "arkhe_verify_receipt_paid",
+      "arkhe_verify_receipt_offline"
+    ]
+  },
+  "invariants": {
+    "verdictIsNotProof": "I1",
+    "passDoesNotAuthorizeEffect": "I2",
+    "neverTrustCallerResultFields": "I3",
+    "inconclusiveIsNotSuccess": "I8",
+    "verifierNeverReceivesSeed": "I9"
+  }
+}
