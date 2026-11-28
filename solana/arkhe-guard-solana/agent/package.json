@@ -1,0 +1,15 @@
+{
+  "name": "@arkhe/guard-solana-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TypeScript (Node 24) x402 interceptor, Solana mandate signer/client, and Arkhe WASM MMR verifier for arkhe-guard-vault.",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "demo": "node src/demo-x402.ts",
+    "generate-vectors": "node src/generate-vectors.ts"
+  }
+}

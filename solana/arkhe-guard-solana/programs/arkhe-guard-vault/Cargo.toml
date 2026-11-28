@@ -1,0 +1,27 @@
+[package]
+name = "arkhe-guard-vault"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Solana PDA vault enforcing owner-signed Ed25519 agent spending mandates and monotonic Arkhe MMR checkpoints."
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[features]
+default = []
+no-entrypoint = []
+
+[dependencies]
+borsh = { version = "1.5.7", features = ["derive"] }
+hex = "0.4.3"
+sha2 = "0.10.9"
+solana-program = "2.2.1"
+
+[dev-dependencies]
+ed25519-dalek = "2.2.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))', 'cfg(feature, values("custom-heap", "custom-panic"))'] }
