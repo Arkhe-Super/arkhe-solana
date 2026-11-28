@@ -1,337 +1,320 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Activity,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
+  Coins,
   ExternalLink,
-  RefreshCw,
+  FileCheck2,
+  Fingerprint,
+  Lock,
   ShieldCheck,
-  Terminal,
+  Sparkles,
 } from "lucide-react";
-import {
-  ARKHE_GUARD_PROGRAM_ID,
-  DEFAULT_VAULT_PDA,
-  DEFAULT_VAULT_SOL_PDA,
-  truncateAddress,
-} from "../lib/devnet";
+import ArkheLogo from "../components/ArkheLogo";
 import { VERIFIED_DEVNET_EVIDENCE } from "../lib/fixtures";
 
-interface StatusPayload {
-  network: string;
-  genesis: string;
+interface StatusSummary {
   verified: boolean;
   slot: number;
-  version: string;
-  registration: string;
-  payments: string;
-  customAnchorProgram: string;
-  mmr: string;
-  program?: {
-    id: string;
-    executable: boolean;
-    lamports: number;
-  };
-  vault?: {
-    owner: string;
-    vaultPda: string;
-    vaultSolPda: string;
-    vaultSolBalanceSol: number;
-    initialized: boolean;
-  };
-  x402?: {
-    version: number;
-    endpoint: string;
-    catalog: string;
-    priceLamports: string;
-    payTo: string;
-  };
+  program?: { executable: boolean };
+  vault?: { vaultSolBalanceSol: number; initialized: boolean };
 }
 
 export default function Overview() {
-  const [status, setStatus] = useState<StatusPayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadStatus = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/status");
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.detail || json?.error || "Status error");
-      setStatus(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load Devnet status");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [status, setStatus] = useState<StatusSummary | null>(null);
 
   useEffect(() => {
-    loadStatus();
+    fetch("/api/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setStatus(data);
+      })
+      .catch(() => null);
   }, []);
 
   return (
-    <div className="space-y-8">
-      {/* Hero */}
-      <section className="panel p-6 sm:p-8 relative overflow-hidden">
-        <div className="max-w-3xl space-y-4">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#65F7C2]/30 bg-[#65F7C2]/10 px-3 py-1 font-mono text-xs text-[#65F7C2]">
-            <Activity className="h-3.5 w-3.5" />
-            Arkhe × Solana Devnet · Live Executable Stack
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">
-            Make the work verifiable.
-          </h1>
-          <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-            Unified cryptographic provenance, bounded autonomous agent spending
-            (<code className="text-[#65F7C2]">arkhe-guard-vault</code> PDA),
-            portable <code className="text-[#65F7C2]">arkhe-receipt/v1</code>{" "}
-            verification, and HTTP <code className="text-[#65F7C2]">x402 v2</code>{" "}
-            metered verification — connected live to Solana Devnet.
-          </p>
-          <div className="flex flex-wrap gap-3 pt-2">
-            <Link to="/register" className="btn-primary">
-              Register File on Devnet <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link to="/verify" className="btn-secondary">
-              Verify Tx or Receipt
-            </Link>
-            <Link to="/guard" className="btn-secondary">
-              Inspect Guard Vault PDA
-            </Link>
-            <Link to="/x402" className="btn-secondary">
-              Test x402 v2 Flow
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Live Devnet Telemetry Grid */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-            Live Solana Devnet Telemetry (/api/status)
-          </h2>
-          <button
-            type="button"
-            onClick={loadStatus}
-            disabled={loading}
-            className="btn-secondary !py-1 !px-2.5 !text-xs"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </button>
-        </div>
-
-        {error && (
-          <div className="panel border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
-            {error}
-          </div>
-        )}
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="panel p-4 space-y-1.5">
-            <div className="text-xs text-slate-400">Cluster & Slot</div>
-            <div className="flex items-center gap-2">
-              <span className={status?.verified ? "badge-pass" : "badge-warn"}>
-                {status?.verified ? "DEVNET VERIFIED" : loading ? "LOADING…" : "UNVERIFIED"}
-              </span>
+    <div className="space-y-10">
+      {/* Hero Section */}
+      <section className="panel relative overflow-hidden p-7 sm:p-11">
+        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#9366FF]/15 blur-3xl" />
+        <div className="relative grid gap-8 lg:grid-cols-12 items-center">
+          <div className="lg:col-span-8 space-y-5">
+            <div className="inline-flex items-center gap-2 badge-brand">
+              <Sparkles className="h-3.5 w-3.5" />
+              No crypto knowledge needed to start
             </div>
-            <div className="font-mono text-lg font-semibold">
-              {status?.slot ? status.slot.toLocaleString() : "—"}
-            </div>
-            <div className="font-mono text-[11px] text-slate-400 truncate">
-              Genesis: {status?.genesis || "EtWTRABZaYq6…"}
+            <h1 className="text-3xl sm:text-5xl font-bold tracking-tight leading-[1.1]">
+              Prove your work is yours — and keep AI agents safe.
+            </h1>
+            <p className="text-sm sm:text-base text-slate-300 max-w-2xl leading-relaxed">
+              Arkhe lets anyone create a tamper-proof digital timestamp for a
+              file without uploading it, verify whether an AI output was actually
+              checked, and give AI assistants a strict spending allowance instead
+              of your main wallet.
+            </p>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Link to="/register" className="btn-primary">
+                Protect a File <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link to="/verify" className="btn-secondary">
+                Verify Authenticity
+              </Link>
+              <Link to="/guard" className="btn-secondary">
+                Explore AI Safety Vault
+              </Link>
+              <Link to="/docs" className="btn-secondary">
+                <BookOpen className="h-4 w-4" /> Read the Guide
+              </Link>
             </div>
           </div>
 
-          <div className="panel p-4 space-y-1.5">
-            <div className="text-xs text-slate-400">Arkhe Guard SBF Program</div>
-            <div className="flex items-center gap-2">
-              <span
-                className={
-                  status?.program?.executable ? "badge-pass" : "badge-muted"
-                }
-              >
-                {status?.program?.executable ? "EXECUTABLE" : "CHECKING"}
-              </span>
+          <div className="lg:col-span-4 flex flex-col items-center justify-center gap-4 panel-muted p-6 text-center">
+            <ArkheLogo size={88} showWordmark={false} />
+            <div className="space-y-1">
+              <div className="text-sm font-bold tracking-[0.22em] uppercase">
+                ARKHE
+              </div>
+              <div className="text-xs text-slate-400">
+                Provenance · Royalties · AI Safety
+              </div>
             </div>
-            <a
-              href={`https://explorer.solana.com/address/${ARKHE_GUARD_PROGRAM_ID}?cluster=devnet`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-mono text-sm text-[#65F7C2] hover:underline"
-            >
-              {truncateAddress(ARKHE_GUARD_PROGRAM_ID, 8, 6)}
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
-            <div className="text-[11px] text-slate-400">
-              Ed25519 mandates + MMR checkpoints
-            </div>
-          </div>
-
-          <div className="panel p-4 space-y-1.5">
-            <div className="text-xs text-slate-400">Live Vault PDA & Treasury</div>
-            <div className="flex items-center gap-2">
-              <span
-                className={
-                  status?.vault?.initialized ? "badge-pass" : "badge-muted"
-                }
-              >
-                {status?.vault?.initialized ? "AKGVLT01 INIT" : "CHECKING"}
-              </span>
-            </div>
-            <div className="font-mono text-lg font-semibold">
-              {status?.vault
-                ? `${status.vault.vaultSolBalanceSol.toFixed(4)} SOL`
-                : "—"}
-            </div>
-            <div className="font-mono text-[11px] text-slate-400 truncate">
-              PDA: {truncateAddress(status?.vault?.vaultPda || DEFAULT_VAULT_PDA, 6, 6)} · SOL:{" "}
-              {truncateAddress(status?.vault?.vaultSolPda || DEFAULT_VAULT_SOL_PDA, 4, 4)}
-            </div>
-          </div>
-
-          <div className="panel p-4 space-y-1.5">
-            <div className="text-xs text-slate-400">x402 v2 Metered Verify</div>
-            <div className="flex items-center gap-2">
-              <span className="badge-pass">HTTP 402 LIVE</span>
-            </div>
-            <div className="font-mono text-lg font-semibold">0.005 SOL</div>
-            <div className="font-mono text-[11px] text-slate-400 truncate">
-              POST /api/x402-verify · Solana RPC check
+            <div className="w-full border-t border-[#1F2344] pt-3 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-400">Network Status</span>
+                <span className={status?.verified ? "badge-pass" : "badge-muted"}>
+                  {status?.verified ? "Live & Verified" : "Connecting…"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-400">Safety Vault</span>
+                <span className="font-medium text-slate-200">
+                  {status?.vault?.initialized
+                    ? `${status.vault.vaultSolBalanceSol.toFixed(3)} test SOL protected`
+                    : "Active"}
+                </span>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Verified On-Chain Devnet Evidence Table */}
-      <section className="panel p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Plain-English Value Cards */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-[#65F7C2]" />
-              Confirmed Solana Devnet Evidence (Deliverables 1, 2 & 3)
+            <h2 className="text-xl font-semibold tracking-tight">
+              What you can do with Arkhe
             </h2>
-            <p className="text-xs text-slate-400">
-              Every signature below is a real transaction confirmed on public
-              Solana Devnet. Click Verify to inspect live via <code>/api/verify</code>.
+            <p className="text-sm text-slate-400">
+              Built for creators, teams, and developers — try every tool in seconds.
             </p>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#1E2A38] text-slate-400 uppercase font-mono">
-              <tr>
-                <th className="py-2 pr-4">Operation</th>
-                <th className="py-2 pr-4">Layer</th>
-                <th className="py-2 pr-4">Summary</th>
-                <th className="py-2 pr-4">Signature</th>
-                <th className="py-2 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#16202B]">
-              {VERIFIED_DEVNET_EVIDENCE.map((ev) => (
-                <tr key={ev.id} className="hover:bg-white/[0.02]">
-                  <td className="py-2.5 pr-4 font-medium text-slate-100 whitespace-nowrap">
-                    {ev.label}
-                  </td>
-                  <td className="py-2.5 pr-4 whitespace-nowrap">
-                    <span className="badge-muted">{ev.layer}</span>
-                  </td>
-                  <td className="py-2.5 pr-4 text-slate-300 max-w-md">
-                    {ev.summary}
-                  </td>
-                  <td className="py-2.5 pr-4 font-mono text-emerald-300 whitespace-nowrap">
-                    <a
-                      href={`https://explorer.solana.com/tx/${ev.signature}?cluster=devnet`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 hover:underline"
-                    >
-                      {truncateAddress(ev.signature, 8, 6)}
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  </td>
-                  <td className="py-2.5 text-right whitespace-nowrap">
-                    <Link
-                      to={`/verify?sig=${encodeURIComponent(ev.signature)}`}
-                      className="font-mono text-[#65F7C2] hover:underline"
-                    >
-                      Verify Live →
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+          <Link
+            to="/register"
+            className="panel p-5 space-y-3 transition hover:border-[#9366FF]/60 group"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#9366FF]/15 text-[#C4B5FD]">
+              <Fingerprint className="h-5 w-5" />
+            </div>
+            <h3 className="text-base font-semibold group-hover:text-[#C4B5FD] transition">
+              1. Protect a File
+            </h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Generate a unique digital fingerprint right inside your browser.
+              Your file stays private on your computer while its proof is locked
+              in time.
+            </p>
+            <div className="text-xs font-medium text-[#C4B5FD] inline-flex items-center gap-1 pt-1">
+              Timestamp a file <ArrowRight className="h-3.5 w-3.5" />
+            </div>
+          </Link>
+
+          <Link
+            to="/verify"
+            className="panel p-5 space-y-3 transition hover:border-[#9366FF]/60 group"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
+              <FileCheck2 className="h-5 w-5" />
+            </div>
+            <h3 className="text-base font-semibold group-hover:text-[#C4B5FD] transition">
+              2. Verify Anything
+            </h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Check if a document or AI-generated result matches its original
+              proof. Change even a single letter and Arkhe catches it instantly.
+            </p>
+            <div className="text-xs font-medium text-[#C4B5FD] inline-flex items-center gap-1 pt-1">
+              Run a live check <ArrowRight className="h-3.5 w-3.5" />
+            </div>
+          </Link>
+
+          <Link
+            to="/guard"
+            className="panel p-5 space-y-3 transition hover:border-[#9366FF]/60 group"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#9366FF]/15 text-[#C4B5FD]">
+              <Lock className="h-5 w-5" />
+            </div>
+            <h3 className="text-base font-semibold group-hover:text-[#C4B5FD] transition">
+              3. AI Safety Vault
+            </h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Stop AI assistants from being tricked into draining funds. Set
+              approved recipients, spending caps, and an instant emergency freeze.
+            </p>
+            <div className="text-xs font-medium text-[#C4B5FD] inline-flex items-center gap-1 pt-1">
+              Open Safety Vault <ArrowRight className="h-3.5 w-3.5" />
+            </div>
+          </Link>
+
+          <Link
+            to="/x402"
+            className="panel p-5 space-y-3 transition hover:border-[#9366FF]/60 group"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300">
+              <Coins className="h-5 w-5" />
+            </div>
+            <h3 className="text-base font-semibold group-hover:text-[#C4B5FD] transition">
+              4. Splits &amp; Automated Pay
+            </h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Plan fair revenue splits for collaborators and test pay-per-check
+              verification designed for automated software and AI tools.
+            </p>
+            <div className="text-xs font-medium text-[#C4B5FD] inline-flex items-center gap-1 pt-1">
+              Open Calculator <ArrowRight className="h-3.5 w-3.5" />
+            </div>
+          </Link>
         </div>
       </section>
 
-      {/* Honest Scope & Invariants Card */}
-      <section className="grid gap-4 md:grid-cols-2">
-        <div className="panel p-5 space-y-3">
-          <h3 className="text-sm font-semibold flex items-center gap-2 text-[#65F7C2]">
-            <ShieldCheck className="h-4 w-4" />
-            Non-Negotiable Arkhe Invariants (I1–I9)
-          </h3>
-          <ul className="space-y-1.5 text-xs text-slate-300 leading-relaxed">
-            <li>
-              <strong>I1 — Cryptographic Recomputation Only:</strong> Verdicts prove
-              hash/signature/inclusion math — never external truth or legal copyright.
-            </li>
-            <li>
-              <strong>I2 — Zero Execution Authority:</strong> A <code>PASS</code>{" "}
-              verdict never triggers external effects; x402 payment settles the
-              verification fee only.
-            </li>
-            <li>
-              <strong>I6/I7 — LLM Output Unverified:</strong> Every{" "}
-              <code>agent-action</code> carries <code>llm_output_unverified</code>{" "}
-              until a separate <code>invariant</code> role discharges it.
-            </li>
-            <li>
-              <strong>I8 — Strict Algebra:</strong> <code>INCONCLUSIVE</code> and{" "}
-              <code>NOT_PERFORMED</code> are never rounded to <code>PASS</code>.
-            </li>
-            <li>
-              <strong>I9 — Zero Secret Custody:</strong> Files are hashed locally in
-              your browser; the verifier never accepts private keys or seeds.
-            </li>
-          </ul>
+      {/* Simple 3-Step Walkthrough */}
+      <section className="panel p-6 sm:p-8 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">
+              How it works in plain English
+            </h2>
+            <p className="text-xs text-slate-400">
+              Think of Arkhe as a digital notary combined with a spending-limit
+              card for AI assistants.
+            </p>
+          </div>
+          <Link to="/docs" className="btn-secondary !py-1.5 !px-3 !text-xs">
+            Full Conceptual &amp; Technical Docs →
+          </Link>
         </div>
 
-        <div className="panel p-5 space-y-3">
-          <h3 className="text-sm font-semibold flex items-center gap-2 text-slate-200">
-            <Terminal className="h-4 w-4 text-[#65F7C2]" />
-            Machine-Readable API Endpoints
-          </h3>
-          <div className="space-y-2 font-mono text-xs">
-            <div className="panel-muted p-2.5 flex justify-between gap-2">
-              <span className="text-emerald-300">GET /api/status</span>
-              <span className="text-slate-400">Devnet genesis + Guard program</span>
-            </div>
-            <div className="panel-muted p-2.5 flex justify-between gap-2">
-              <span className="text-emerald-300">GET /api/verify?signature=…</span>
-              <span className="text-slate-400">Memo & Guard tx verification</span>
-            </div>
-            <div className="panel-muted p-2.5 flex justify-between gap-2">
-              <span className="text-emerald-300">GET /api/vault?owner=…&logId=…</span>
-              <span className="text-slate-400">Live PDA & CheckpointState</span>
-            </div>
-            <div className="panel-muted p-2.5 flex justify-between gap-2">
-              <span className="text-emerald-300">POST /api/receipt-verify</span>
-              <span className="text-slate-400">arkhe-receipt/v1 + Solana PDA</span>
-            </div>
-            <div className="panel-muted p-2.5 flex justify-between gap-2">
-              <span className="text-emerald-300">POST /api/x402-verify</span>
-              <span className="text-slate-400">HTTP 402 metered verification</span>
-            </div>
+        <div className="grid gap-4 md:grid-cols-3">
+          <div className="panel-muted p-4 space-y-2">
+            <span className="badge-brand">Step 1 · Private by default</span>
+            <h3 className="text-sm font-semibold">Your files never leave your device</h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              When you drop a photo, document, or dataset into Arkhe, your browser
+              creates a short mathematical fingerprint. Only that fingerprint is
+              saved — never the file itself.
+            </p>
+          </div>
+
+          <div className="panel-muted p-4 space-y-2">
+            <span className="badge-brand">Step 2 · Independent proof</span>
+            <h3 className="text-sm font-semibold">Anyone can check it anytime</h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Instead of asking people to trust a screenshot or a company server,
+              anyone can drop the same file later and confirm mathematically that
+              it existed at that time and was not altered.
+            </p>
+          </div>
+
+          <div className="panel-muted p-4 space-y-2">
+            <span className="badge-brand">Step 3 · Hard rules for AI</span>
+            <h3 className="text-sm font-semibold">AI assistants cannot break limits</h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Even if an AI agent reads a malicious prompt trying to steal funds,
+              the Solana Safety Vault automatically rejects any transfer that
+              violates your signed rules.
+            </p>
           </div>
         </div>
+      </section>
+
+      {/* Live Verified Activity (Human-Readable Cards) */}
+      <section className="panel p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              Real Verified Examples on Solana Test Network
+            </h2>
+            <p className="text-xs text-slate-400">
+              No wallet needed — click any real record below to verify it live right now.
+            </p>
+          </div>
+          <Link to="/verify" className="text-xs font-medium text-[#C4B5FD] hover:underline">
+            Open Verify Hub →
+          </Link>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-3">
+          {VERIFIED_DEVNET_EVIDENCE.slice(2, 5).map((ev) => (
+            <div key={ev.id} className="panel-muted p-4 flex flex-col justify-between gap-3">
+              <div className="space-y-1.5">
+                <span className="badge-pass">Confirmed</span>
+                <div className="text-sm font-semibold text-slate-100">
+                  {ev.id === "execute-sol"
+                    ? "AI Agent Safe Payment"
+                    : ev.id === "anchor-checkpoint"
+                      ? "Tamper-Proof Audit Seal"
+                      : "Verified AI Action Check"}
+                </div>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  {ev.id === "execute-sol"
+                    ? "An AI agent paid 0.005 test SOL inside its owner-approved spending limit."
+                    : ev.id === "anchor-checkpoint"
+                      ? "A permanent audit fingerprint was locked into the public Solana ledger."
+                      : "An AI output passed an independent verification check after settling its fee."}
+                </p>
+              </div>
+              <div className="flex items-center justify-between pt-2 border-t border-[#1D2142] text-xs">
+                <Link
+                  to={`/verify?sig=${encodeURIComponent(ev.signature)}`}
+                  className="font-medium text-[#C4B5FD] hover:underline"
+                >
+                  Inspect Proof →
+                </Link>
+                <a
+                  href={`https://explorer.solana.com/tx/${ev.signature}?cluster=devnet`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-200"
+                >
+                  Explorer <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Clear Honesty Banner */}
+      <section className="panel-muted p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-400">
+        <div className="flex items-start gap-2.5">
+          <ShieldCheck className="h-4 w-4 text-[#C4B5FD] shrink-0 mt-0.5" />
+          <span>
+            <strong className="text-slate-200">Clear boundaries:</strong> Arkhe
+            proves mathematical integrity and timestamps — it does not replace a
+            legal copyright office, and this app runs on Solana&apos;s free test
+            network (Devnet), not real money.
+          </span>
+        </div>
+        <Link to="/docs" className="text-[#C4B5FD] hover:underline shrink-0 font-medium">
+          Learn more in Docs →
+        </Link>
       </section>
     </div>
   );

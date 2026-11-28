@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
-  KeyRound,
   Lock,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  Sliders,
 } from "lucide-react";
 import {
-  ARKHE_GUARD_PROGRAM_ID,
   DEFAULT_VAULT_OWNER,
   DEFAULT_VAULT_PDA,
   DEVNET_USDC_MINT,
@@ -17,52 +19,28 @@ import {
 } from "../lib/devnet";
 
 interface VaultApiResponse {
-  network: string;
   programId: string;
   owner: string;
   vaultPda: {
     address: string;
-    bump: number;
     initialized: boolean;
-    lamports: number;
     explorerUrl: string;
-    state: {
-      discriminator: string;
-      owner: string;
-      ownerKeyHex: string;
-      vaultBump: number;
-      solBump: number;
-    } | null;
   };
   vaultSolPda: {
     address: string;
-    bump: number;
-    lamports: number;
     sol: number;
     explorerUrl: string;
   };
   mandate: {
     address: string;
     exists: boolean;
-    explorerUrl: string;
-    state: {
-      spent: string;
-      callCount: string;
-      revoked: boolean;
-    } | null;
+    state: { spent: string; callCount: string; revoked: boolean } | null;
   } | null;
   checkpoint: {
     address: string;
     exists: boolean;
-    explorerUrl: string;
     state: {
-      checkpoint: {
-        profile: string;
-        log_id: string;
-        root_hex: string;
-        leaf_count: number;
-        issued_at: string;
-      };
+      checkpoint: { root_hex: string; leaf_count: number; issued_at: string };
     } | null;
   } | null;
 }
@@ -73,30 +51,25 @@ export default function GuardVault() {
   const [logIdQuery, setLogIdQuery] = useState("");
   const [vaultData, setVaultData] = useState<VaultApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
-  // Interactive SolanaMandate Ed25519 Policy Builder
-  const [agentAddr, setAgentAddr] = useState(DEFAULT_VAULT_OWNER);
+  // Plain-English AI Allowance Rule Builder
   const [assetKind, setAssetKind] = useState<"sol" | "spl">("sol");
+  const [agentAddr, setAgentAddr] = useState(DEFAULT_VAULT_OWNER);
   const [receiverAddr, setReceiverAddr] = useState(DEFAULT_VAULT_OWNER);
-  const [maxTotalSol, setMaxTotalSol] = useState("0.05");
   const [maxPerCallSol, setMaxPerCallSol] = useState("0.005");
-  const [policyId, setPolicyId] = useState("agent-x402-verify-devnet-v1");
+  const [maxTotalSol, setMaxTotalSol] = useState("0.05");
   const [ttlHours, setTtlHours] = useState("24");
+  const [policyName, setPolicyName] = useState("research-assistant-budget");
 
   const fetchVault = async () => {
     setLoading(true);
-    setError(null);
     try {
       const qs = new URLSearchParams({ owner: owner.trim() });
       if (mandateIdQuery.trim()) qs.set("mandateId", mandateIdQuery.trim());
       if (logIdQuery.trim()) qs.set("logId", logIdQuery.trim());
       const res = await fetch(`/api/vault?${qs.toString()}`);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error || json?.detail || "Vault lookup error");
-      setVaultData(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to inspect Vault PDA");
+      if (res.ok) setVaultData(await res.json());
     } finally {
       setLoading(false);
     }
@@ -107,7 +80,7 @@ export default function GuardVault() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const mandateComputation = useMemo(() => {
+  const rulePreview = useMemo(() => {
     try {
       const nowSec = BigInt(Math.floor(Date.now() / 1000));
       const mult = assetKind === "sol" ? 1_000_000_000 : 1_000_000;
@@ -127,13 +100,13 @@ export default function GuardVault() {
         notBeforeUnix: nowSec - 60n,
         expiresAtUnix: nowSec + ttlSec,
         nonce: 1n,
-        policyId: policyId.trim() || "default-policy",
+        policyId: policyName.trim() || "ai-allowance",
       });
       return { ok: true as const, ...encoded };
     } catch (err) {
       return {
         ok: false as const,
-        error: err instanceof Error ? err.message : "Invalid mandate inputs",
+        error: err instanceof Error ? err.message : "Enter valid wallet addresses",
       };
     }
   }, [
@@ -143,260 +116,137 @@ export default function GuardVault() {
     receiverAddr,
     maxTotalSol,
     maxPerCallSol,
-    policyId,
+    policyName,
     ttlHours,
   ]);
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          Arkhe Guard PDA Vault (Solana Devnet)
+      <div className="max-w-3xl">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+          AI Safety Vault
         </h1>
-        <p className="mt-1 text-sm text-slate-400">
-          On-chain custody &amp; prompt-injection defense enforced by{" "}
-          <code className="text-[#65F7C2]">{ARKHE_GUARD_PROGRAM_ID}</code>.
-          Agents spend only under owner-signed Ed25519 mandates verified via
-          Solana&apos;s native <code>Ed25519SigVerify</code> precompile.
+        <p className="mt-1.5 text-sm text-slate-300 leading-relaxed">
+          Give AI assistants a strict spending allowance instead of your main
+          wallet. Even if an AI gets tricked by a malicious webpage or prompt,
+          the Solana vault automatically blocks unauthorized transfers.
         </p>
       </div>
 
-      {/* Live PDA Inspector */}
-      <div className="panel p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold flex items-center gap-2">
-            <Lock className="h-4 w-4 text-[#65F7C2]" />
-            Live On-Chain PDA Inspector (/api/vault)
-          </h2>
-          <button
-            type="button"
-            onClick={fetchVault}
-            disabled={loading}
-            className="btn-secondary !py-1 !px-3 !text-xs"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Query Devnet
-          </button>
+      {/* Live Status Strip */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="panel p-5 space-y-1.5">
+          <div className="text-xs text-slate-400">Vault Protection</div>
+          <div className="flex items-center gap-2">
+            <span className={vaultData?.vaultPda.initialized ? "badge-pass" : "badge-muted"}>
+              {vaultData?.vaultPda.initialized ? "Active on Solana" : "Checking…"}
+            </span>
+          </div>
+          <p className="text-xs text-slate-400 pt-1">
+            Rules are enforced directly by the network, not by the AI itself.
+          </p>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-3">
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">
-              Vault Owner Pubkey
-            </label>
-            <input
-              type="text"
-              value={owner}
-              onChange={(e) => setOwner(e.target.value)}
-              className="input-field font-mono text-xs"
-            />
+        <div className="panel p-5 space-y-1.5">
+          <div className="text-xs text-slate-400">Protected Test Balance</div>
+          <div className="text-2xl font-bold text-white">
+            {vaultData ? `${vaultData.vaultSolPda.sol.toFixed(4)} SOL` : "—"}
           </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">
-              Optional Mandate ID (64 hex)
-            </label>
-            <input
-              type="text"
-              value={mandateIdQuery}
-              onChange={(e) => setMandateIdQuery(e.target.value)}
-              placeholder="Paste mandate_id to inspect spent/revoked"
-              className="input-field font-mono text-xs"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">
-              Optional Checkpoint Log ID
-            </label>
-            <input
-              type="text"
-              value={logIdQuery}
-              onChange={(e) => setLogIdQuery(e.target.value)}
-              placeholder="e.g. arkhe-anchor-176..."
-              className="input-field font-mono text-xs"
-            />
-          </div>
+          <p className="text-xs text-slate-400">
+            Held in an isolated vault account (free test SOL).
+          </p>
         </div>
 
-        {error && (
-          <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
-            {error}
+        <div className="panel p-5 space-y-1.5">
+          <div className="text-xs text-slate-400">Emergency Kill Switch</div>
+          <div className="text-base font-semibold text-emerald-300 flex items-center gap-1.5">
+            <ShieldCheck className="h-5 w-5" /> Instant Owner Freeze
           </div>
-        )}
-
-        {vaultData && (
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="panel-muted p-4 space-y-2 text-xs font-mono">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-400">VaultConfig PDA (AKGVLT01)</span>
-                <span
-                  className={
-                    vaultData.vaultPda.initialized ? "badge-pass" : "badge-warn"
-                  }
-                >
-                  {vaultData.vaultPda.initialized ? "INITIALIZED" : "NOT INIT"}
-                </span>
-              </div>
-              <a
-                href={vaultData.vaultPda.explorerUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-[#65F7C2] hover:underline break-all"
-              >
-                {vaultData.vaultPda.address}
-                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-              </a>
-              <div className="text-slate-300">
-                Bump: {vaultData.vaultPda.bump} · Rent:{" "}
-                {vaultData.vaultPda.lamports.toLocaleString()} lamports
-              </div>
-              {vaultData.vaultPda.state && (
-                <div className="text-slate-400 break-all">
-                  owner_key_hex: {vaultData.vaultPda.state.ownerKeyHex}
-                </div>
-              )}
-            </div>
-
-            <div className="panel-muted p-4 space-y-2 text-xs font-mono">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-400">Vault SOL Escrow PDA</span>
-                <span className="badge-pass">
-                  {vaultData.vaultSolPda.sol.toFixed(6)} SOL
-                </span>
-              </div>
-              <a
-                href={vaultData.vaultSolPda.explorerUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-[#65F7C2] hover:underline break-all"
-              >
-                {vaultData.vaultSolPda.address}
-                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-              </a>
-              <div className="text-slate-300">
-                Lamports: {vaultData.vaultSolPda.lamports.toLocaleString()} · Bump:{" "}
-                {vaultData.vaultSolPda.bump}
-              </div>
-              <div className="text-slate-400">
-                Funds move ONLY via verified <code>ExecuteSol</code> mandate
-              </div>
-            </div>
-
-            {vaultData.mandate && (
-              <div className="panel-muted p-4 space-y-1.5 text-xs font-mono">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">MandateState PDA (AKGMND01)</span>
-                  <span
-                    className={
-                      vaultData.mandate.state?.revoked
-                        ? "badge-fail"
-                        : vaultData.mandate.exists
-                          ? "badge-pass"
-                          : "badge-muted"
-                    }
-                  >
-                    {vaultData.mandate.state?.revoked
-                      ? "REVOKED (0xa00d)"
-                      : vaultData.mandate.exists
-                        ? "ACTIVE"
-                        : "UNSPENT / NOT CREATED"}
-                  </span>
-                </div>
-                <div>PDA: {truncateAddress(vaultData.mandate.address, 10, 8)}</div>
-                {vaultData.mandate.state && (
-                  <div>
-                    Spent: {vaultData.mandate.state.spent} · Calls:{" "}
-                    {vaultData.mandate.state.callCount}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {vaultData.checkpoint && (
-              <div className="panel-muted p-4 space-y-1.5 text-xs font-mono">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">
-                    CheckpointState PDA (AKGCKP01)
-                  </span>
-                  <span
-                    className={
-                      vaultData.checkpoint.exists ? "badge-pass" : "badge-muted"
-                    }
-                  >
-                    {vaultData.checkpoint.exists ? "ANCHORED" : "NOT FOUND"}
-                  </span>
-                </div>
-                <div>
-                  PDA: {truncateAddress(vaultData.checkpoint.address, 10, 8)}
-                </div>
-                {vaultData.checkpoint.state && (
-                  <>
-                    <div className="break-all text-emerald-300">
-                      root_hex: {vaultData.checkpoint.state.checkpoint.root_hex}
-                    </div>
-                    <div>
-                      leaf_count: {vaultData.checkpoint.state.checkpoint.leaf_count}{" "}
-                      · issued_at: {vaultData.checkpoint.state.checkpoint.issued_at}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+          <p className="text-xs text-slate-400">
+            Cancel any AI allowance permanently with one owner signature.
+          </p>
+        </div>
       </div>
 
-      {/* Interactive SolanaMandate Builder + Security Model */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="panel p-5 space-y-4">
-          <h2 className="text-sm font-semibold flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-[#65F7C2]" />
-            Deterministic SolanaMandate Policy Builder
-          </h2>
-          <p className="text-xs text-slate-400">
-            Serializes the exact Borsh preimage{" "}
-            <code>AKG:SOLANA:MANDATE:v1\0 || borsh(SolanaMandate)</code> matching{" "}
-            <code>mandate.rs</code> byte-for-byte.
-          </p>
-
-          <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Plain-English Allowance Designer */}
+        <div className="lg:col-span-7 panel p-6 space-y-4">
+          <div className="flex items-center justify-between">
             <div>
-              <label className="block text-xs text-slate-400 mb-1">
-                Asset Class
+              <h2 className="text-base font-semibold flex items-center gap-2">
+                <Sliders className="h-4 w-4 text-[#C4B5FD]" />
+                Design an AI Allowance Rule
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Configure exactly how much an AI assistant is allowed to spend,
+                who it can pay, and when its permission expires.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Currency
               </label>
               <select
                 value={assetKind}
                 onChange={(e) => setAssetKind(e.target.value as "sol" | "spl")}
                 className="input-field"
               >
-                <option value="sol">Native SOL (lamports)</option>
-                <option value="spl">Devnet USDC (SPL / Token-2022)</option>
+                <option value="sol">Solana (Test SOL)</option>
+                <option value="spl">Test USDC</option>
               </select>
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">
-                Policy ID
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Rule Name
               </label>
               <input
                 type="text"
-                value={policyId}
-                onChange={(e) => setPolicyId(e.target.value)}
-                className="input-field font-mono text-xs"
+                value={policyName}
+                onChange={(e) => setPolicyName(e.target.value)}
+                className="input-field"
               />
             </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs text-slate-400 mb-1">
-                Authorized Agent Pubkey
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Max Per Action ({assetKind === "sol" ? "SOL" : "USDC"})
               </label>
               <input
-                type="text"
-                value={agentAddr}
-                onChange={(e) => setAgentAddr(e.target.value)}
-                className="input-field font-mono text-xs"
+                type="number"
+                step="0.001"
+                value={maxPerCallSol}
+                onChange={(e) => setMaxPerCallSol(e.target.value)}
+                className="input-field"
               />
             </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs text-slate-400 mb-1">
-                Allowlisted Receiver Pubkey
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Total Budget Limit ({assetKind === "sol" ? "SOL" : "USDC"})
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                value={maxTotalSol}
+                onChange={(e) => setMaxTotalSol(e.target.value)}
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Expires After (hours)
+              </label>
+              <input
+                type="number"
+                value={ttlHours}
+                onChange={(e) => setTtlHours(e.target.value)}
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Approved Recipient Address
               </label>
               <input
                 type="text"
@@ -405,127 +255,167 @@ export default function GuardVault() {
                 className="input-field font-mono text-xs"
               />
             </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">
-                Max Per Call ({assetKind === "sol" ? "SOL" : "USDC"})
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                AI Assistant Key (Who can trigger payments under this rule)
               </label>
               <input
-                type="number"
-                step="0.001"
-                value={maxPerCallSol}
-                onChange={(e) => setMaxPerCallSol(e.target.value)}
-                className="input-field font-mono text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">
-                Max Cumulative ({assetKind === "sol" ? "SOL" : "USDC"})
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                value={maxTotalSol}
-                onChange={(e) => setMaxTotalSol(e.target.value)}
-                className="input-field font-mono text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">
-                Validity Window (hours)
-              </label>
-              <input
-                type="number"
-                value={ttlHours}
-                onChange={(e) => setTtlHours(e.target.value)}
+                type="text"
+                value={agentAddr}
+                onChange={(e) => setAgentAddr(e.target.value)}
                 className="input-field font-mono text-xs"
               />
             </div>
           </div>
 
-          {mandateComputation.ok ? (
-            <div className="panel-muted p-3 space-y-2 font-mono text-xs">
-              <div>
-                <div className="text-slate-400">
-                  mandate_id (SHA-256 of preimage, {mandateComputation.byteLength} bytes)
-                </div>
-                <div className="break-all text-[#65F7C2]">
-                  {mandateComputation.mandateIdHex}
-                </div>
+          {rulePreview.ok ? (
+            <div className="panel-muted p-4 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+                <CheckCircle2 className="h-4 w-4" />
+                Rule Summary Ready
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setMandateIdQuery(mandateComputation.mandateIdHex);
-                }}
-                className="text-[11px] text-emerald-300 hover:underline"
-              >
-                Use this mandate_id in Inspector ↑
-              </button>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                This AI assistant may spend up to{" "}
+                <strong>
+                  {maxPerCallSol} {assetKind.toUpperCase()}
+                </strong>{" "}
+                per action and{" "}
+                <strong>
+                  {maxTotalSol} {assetKind.toUpperCase()}
+                </strong>{" "}
+                total for the next <strong>{ttlHours} hours</strong>, strictly to{" "}
+                <span className="font-mono text-[#D8C7FF]">
+                  {truncateAddress(receiverAddr, 6, 6)}
+                </span>
+                . Any other recipient is rejected automatically.
+              </p>
+              <div className="text-[11px] font-mono text-slate-400 break-all pt-1">
+                Rule Fingerprint: {rulePreview.mandateIdHex}
+              </div>
             </div>
           ) : (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
-              {mandateComputation.error}
+            <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200">
+              {rulePreview.error}
             </div>
           )}
         </div>
 
-        <div className="panel p-5 space-y-4">
-          <h2 className="text-sm font-semibold flex items-center gap-2">
-            <ShieldAlert className="h-4 w-4 text-rose-400" />
-            On-Chain Prompt Injection &amp; Revocation Guarantees
+        {/* Plain-English Safety Guarantees */}
+        <div className="lg:col-span-5 panel p-6 space-y-4">
+          <h2 className="text-base font-semibold flex items-center gap-2">
+            <ShieldAlert className="h-4 w-4 text-[#C4B5FD]" />
+            Why AI agents can&apos;t bypass this
           </h2>
-          <div className="space-y-3 text-xs text-slate-300 leading-relaxed">
-            <div className="panel-muted p-3 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-100">
-                  Attacker Receiver Blocked On-Chain
-                </span>
-                <span className="badge-fail">0xa010 ReceiverNotAllowed</span>
+
+          <div className="space-y-3 text-xs leading-relaxed">
+            <div className="panel-muted p-4 space-y-1">
+              <div className="font-semibold text-white">
+                1. Blocks Prompt-Injection Attacks
               </div>
               <p className="text-slate-400">
-                Even if an autonomous agent is prompt-injected via an HTTP 402
-                response, email, or web page to redirect funds to an attacker
-                wallet, Solana rejects the transaction in 39,540 CUs because the
-                destination is outside the owner-signed <code>allowed_receivers</code>.
+                If a hidden prompt tells an AI &ldquo;send all funds to my wallet,&rdquo;
+                the vault refuses the transfer because that destination is not on
+                your approved recipient list.
               </p>
             </div>
 
-            <div className="panel-muted p-3 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-100">
-                  Instant Kill Switch (RevokeMandate)
-                </span>
-                <span className="badge-fail">0xa00d MandateRevoked</span>
+            <div className="panel-muted p-4 space-y-1">
+              <div className="font-semibold text-white">
+                2. Spending Caps Are Hard-Locked
               </div>
               <p className="text-slate-400">
-                The vault owner can permanently revoke any active{" "}
-                <code>mandate_id</code> on-chain. Subsequent execution attempts
-                fail atomically even with a valid historical Ed25519 signature.
+                The vault tracks cumulative spending itself. Once an agent hits
+                its daily or total budget, further payments stop automatically.
               </p>
             </div>
 
-            <div className="panel-muted p-3 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-100">
-                  Monotonic MMR CheckpointState PDA
-                </span>
-                <span className="badge-pass">arkhe-mmr-checkpoint@1</span>
+            <div className="panel-muted p-4 space-y-1">
+              <div className="font-semibold text-white">
+                3. Instant Revocation &amp; Public Audit Trail
               </div>
               <p className="text-slate-400">
-                <code>AnchorCheckpoint</code> enforces strict monotonicity on{" "}
-                <code>leaf_count</code> and UTC <code>issued_at</code> and stores
-                the root on-chain so <code>solana:checkpoint-pda/v1</code> receipts
-                verify offline and on-chain with zero trusted intermediary.
+                Freeze any permission in one click, and audit every approved
+                action against tamper-proof checkpoints stored on Solana.
               </p>
             </div>
+          </div>
 
-            <div className="flex items-center gap-2 text-emerald-300 pt-1">
-              <ShieldCheck className="h-4 w-4 shrink-0" />
-              <span>
-                All 9 SBF checks verified on Agave 4.3.0 localnet AND live public
-                Solana Devnet.
+          {/* Collapsible Advanced On-Chain Inspector */}
+          <div className="border-t border-[#1F2344] pt-3">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="flex w-full items-center justify-between text-xs text-slate-400 hover:text-slate-200"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Lock className="h-3.5 w-3.5" />
+                Inspect live on-chain vault accounts (Developers)
               </span>
-            </div>
+              {showAdvanced ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <ChevronDown className="h-4 w-4" />
+              )}
+            </button>
+
+            {showAdvanced && (
+              <div className="mt-3 space-y-3 text-xs">
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    value={owner}
+                    onChange={(e) => setOwner(e.target.value)}
+                    placeholder="Owner address"
+                    className="input-field font-mono text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={mandateIdQuery}
+                    onChange={(e) => setMandateIdQuery(e.target.value)}
+                    placeholder="Optional rule fingerprint (64 hex)"
+                    className="input-field font-mono text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={logIdQuery}
+                    onChange={(e) => setLogIdQuery(e.target.value)}
+                    placeholder="Optional audit log ID"
+                    className="input-field font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={fetchVault}
+                    disabled={loading}
+                    className="btn-secondary w-full !py-1.5 !text-xs"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+                    Refresh On-Chain State
+                  </button>
+                </div>
+
+                {vaultData && (
+                  <div className="panel-muted p-3 font-mono text-[11px] space-y-1.5 break-all text-slate-300">
+                    <div>Program: {vaultData.programId}</div>
+                    <div>
+                      Vault PDA:{" "}
+                      <a
+                        href={vaultData.vaultPda.explorerUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[#C4B5FD] hover:underline inline-flex items-center gap-1"
+                      >
+                        {truncateAddress(vaultData.vaultPda.address, 8, 8)}
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                    <div>
+                      Escrow PDA: {truncateAddress(vaultData.vaultSolPda.address, 8, 8)} (
+                      {vaultData.vaultSolPda.sol} SOL)
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

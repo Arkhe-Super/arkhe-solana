@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from "react";
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import {
+  BookOpen,
   CheckCircle2,
   Coins,
   FilePlus2,
-  LayoutDashboard,
+  Home,
   Moon,
   ShieldCheck,
   Sun,
   Wallet,
   X,
 } from "lucide-react";
+import ArkheLogo from "./components/ArkheLogo";
 import { truncateAddress } from "./lib/devnet";
 import { useWallet } from "./lib/wallet";
 import Overview from "./pages/Overview";
@@ -18,13 +20,15 @@ import RegisterWork from "./pages/RegisterWork";
 import VerifyHub from "./pages/VerifyHub";
 import GuardVault from "./pages/GuardVault";
 import X402Royalties from "./pages/X402Royalties";
+import Docs from "./pages/Docs";
 
 const NAV_ITEMS = [
-  { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/register", label: "Register Work", icon: FilePlus2 },
-  { to: "/verify", label: "Verify Hub", icon: CheckCircle2 },
-  { to: "/guard", label: "Guard Vault", icon: ShieldCheck },
-  { to: "/x402", label: "x402 & Royalties", icon: Coins },
+  { to: "/", label: "Home", icon: Home, end: true },
+  { to: "/register", label: "Protect a File", icon: FilePlus2 },
+  { to: "/verify", label: "Verify", icon: CheckCircle2 },
+  { to: "/guard", label: "AI Safety Vault", icon: ShieldCheck },
+  { to: "/x402", label: "Splits & Pay", icon: Coins },
+  { to: "/docs", label: "Docs", icon: BookOpen },
 ];
 
 export default function App() {
@@ -39,26 +43,15 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Top Bar aligned with arkhe.computer */}
-      <header className="sticky top-0 z-30 border-b border-[#1A2430] bg-[#070A0D]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#1E2140] bg-[#080A18]/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <NavLink to="/" className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#65F7C2]/40 bg-[#65F7C2]/10 font-mono text-sm font-bold text-[#65F7C2]">
-                A
-              </span>
-              <div className="leading-tight">
-                <div className="text-sm font-semibold tracking-tight">
-                  arkhe.computer
-                </div>
-                <div className="font-mono text-[11px] text-slate-400">
-                  Make the work verifiable.
-                </div>
-              </div>
+            <NavLink to="/" className="hover:opacity-95 transition">
+              <ArkheLogo size={38} />
             </NavLink>
-            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] text-emerald-300">
+            <span className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-[#9366FF]/35 bg-[#9366FF]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#C4B5FD]">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              Solana Devnet Live
+              Solana Test Network
             </span>
           </div>
 
@@ -71,10 +64,10 @@ export default function App() {
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    `inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
                       isActive
-                        ? "bg-[#65F7C2]/15 text-[#65F7C2] border border-[#65F7C2]/30"
-                        : "text-slate-400 hover:text-slate-200 hover:bg-white/5 border border-transparent"
+                        ? "bg-[#9366FF]/20 text-[#D8C7FF] border border-[#9366FF]/40"
+                        : "text-slate-300 hover:text-white hover:bg-white/5 border border-transparent"
                     }`
                   }
                 >
@@ -89,20 +82,20 @@ export default function App() {
             <button
               type="button"
               onClick={() => setLightMode((v) => !v)}
-              title="Toggle dark/light theme"
-              className="btn-secondary !px-2.5 !py-1.5"
+              title="Switch light or dark appearance"
+              className="btn-secondary !px-2.5 !py-2"
             >
               {lightMode ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
 
             {wallet.address ? (
-              <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs">
+              <div className="flex items-center gap-2 rounded-xl border border-[#9366FF]/40 bg-[#9366FF]/15 px-3 py-1.5 text-xs">
                 <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                <span className="font-mono font-medium text-emerald-200">
+                <span className="font-mono font-medium text-[#E5DBFF]">
                   {truncateAddress(wallet.address, 4, 4)}
                 </span>
                 {wallet.balanceSol !== null && (
-                  <span className="font-mono text-slate-300">
+                  <span className="text-slate-300">
                     {wallet.balanceSol.toFixed(3)} SOL
                   </span>
                 )}
@@ -120,24 +113,23 @@ export default function App() {
                 type="button"
                 onClick={wallet.connect}
                 disabled={wallet.connecting}
-                className="btn-primary !py-1.5 !px-3 !text-xs"
+                className="btn-primary !py-2 !px-3.5 !text-xs"
               >
                 <Wallet className="h-3.5 w-3.5" />
-                {wallet.connecting ? "Connecting…" : "Connect Devnet Wallet"}
+                {wallet.connecting ? "Connecting…" : "Connect Wallet"}
               </button>
             )}
           </div>
         </div>
 
         {wallet.error && (
-          <div className="border-t border-amber-500/20 bg-amber-500/10 px-4 py-1.5 text-center text-xs text-amber-200">
-            {wallet.error}
+          <div className="border-t border-amber-500/20 bg-amber-500/10 px-4 py-2 text-center text-xs text-amber-200">
+            {wallet.error} — You can still explore Verify, AI Safety Vault, Splits, and Docs without a wallet.
           </div>
         )}
       </header>
 
-      {/* Main Content */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 sm:py-10">
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/register" element={<RegisterWork />} />
@@ -147,43 +139,35 @@ export default function App() {
           <Route path="/guard" element={<GuardVault />} />
           <Route path="/x402" element={<X402Royalties />} />
           <Route path="/royalties" element={<X402Royalties />} />
+          <Route path="/docs" element={<Docs />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
 
-      {/* Honest Scope Footer (Arkhe I1-I9) */}
-      <footer className="border-t border-[#1A2430] bg-[#06090C] py-5 text-xs text-slate-400">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div>
-            <span className="font-semibold text-slate-200">Arkhe</span> · Solana
-            Devnet (<code className="text-emerald-300">7QC5jYYP…YTtwB</code>) ·
-            Verification recomputes cryptographic facts only (I1). PASS never
-            authorizes external effects or proves legal copyright ownership (I2).
+      <footer className="border-t border-[#1E2140] bg-[#060814] py-6 text-xs text-slate-400">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex items-center gap-3">
+            <ArkheLogo size={26} showWordmark={false} />
+            <span>
+              <strong className="text-slate-200">Arkhe</strong> — Prove your work
+              is unchanged and keep AI agents inside safe spending limits. Running
+              live on Solana Test Network (Devnet).
+            </span>
           </div>
-          <div className="flex items-center gap-4 font-mono">
-            <a
-              href="/api/status"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-[#65F7C2]"
-            >
-              /api/status
-            </a>
-            <a
-              href="/.well-known/x402.json"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-[#65F7C2]"
-            >
-              /.well-known/x402.json
-            </a>
+          <div className="flex items-center gap-4">
+            <NavLink to="/docs" className="text-[#C4B5FD] hover:underline">
+              Documentation
+            </NavLink>
+            <NavLink to="/verify" className="hover:text-white">
+              Verify a Proof
+            </NavLink>
             <a
               href="https://explorer.solana.com/address/7QC5jYYPHqr19sdiCaMqfTmGBzstJfP8Jp4HJpvYTtwB?cluster=devnet"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-[#65F7C2]"
+              className="hover:text-white"
             >
-              Devnet Explorer
+              Public Ledger
             </a>
           </div>
         </div>
