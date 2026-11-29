@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 
+export const PUBLIC_DEVNET_RPC_URL = "https://api.devnet.solana.com";
+export const PUBLIC_MAINNET_RPC_URL = "https://api.mainnet-beta.solana.com";
 export const DEVNET_RPC_URL =
-  process.env.SOLANA_RPC_URL || "https://api.devnet.solana.com";
+  process.env.SOLANA_RPC_URL || PUBLIC_DEVNET_RPC_URL;
 export const DEVNET_GENESIS_HASH =
   "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 export const MAINNET_GENESIS_HASH =
@@ -21,6 +23,8 @@ export const DEFAULT_VAULT_SOL_PDA =
   "CeCCRtYD4AWCr3x9WQayLW5iADgb7cwQrhKEW45CUUWp";
 export const DEVNET_USDC_MINT =
   "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+export const MAINNET_USDC_MINT =
+  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const DEVNET_X402_PAY_TO =
   process.env.ARKHE_X402_PAY_TO || DEFAULT_VAULT_OWNER;
 
@@ -34,6 +38,121 @@ const BASE58_ALPHABET =
 const BASE58_MAP = new Map(
   [...BASE58_ALPHABET].map((ch, idx) => [ch, BigInt(idx)]),
 );
+
+export function isDedicatedRpcUrl(url) {
+  if (typeof url !== "string" || !url.startsWith("http")) return false;
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return (
+      host !== "api.devnet.solana.com" &&
+      host !== "api.mainnet-beta.solana.com" &&
+      host !== "api.testnet.solana.com"
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function formatTokenAmount(minorUnits, decimals) {
+  const raw = BigInt(minorUnits);
+  const scale = 10n ** BigInt(decimals);
+  const whole = raw / scale;
+  const frac = (raw % scale).toString().padStart(decimals, "0").replace(/0+$/, "");
+  return frac ? `${whole}.${frac}` : `${whole}`;
+}
+
+/**
+ * Resolves the active Solana cluster, RPC, and x402 payment configuration.
+ * Defaults safely to Solana Devnet; Mainnet-Beta requires explicit opt-in plus
+ * a dedicated RPC URL (Helius/QuickNode/Triton), explicit payTo address, and
+ * a production challenge secret.
+ */
+export function getRuntimeSolanaConfig(env = process.env) {
+  const cluster =
+    String(env.ARKHE_SOLANA_CLUSTER || "devnet").toLowerCase() === "mainnet-beta"
+      ? "mainnet-beta"
+      : "devnet";
+  const isMainnet = cluster === "mainnet-beta";
+  const expectedGenesis = isMainnet ? MAINNET_GENESIS_HASH : DEVNET_GENESIS_HASH;
+  const network = `solana:${expectedGenesis}`;
+  const rpcUrl =
+    env.SOLANA_RPC_URL || (isMainnet ? "" : PUBLIC_DEVNET_RPC_URL);
+  const dedicatedRpc = isDedicatedRpcUrl(rpcUrl);
+
+  const asset = String(
+    env.ARKHE_X402_ASSET || (isMainnet ? "USDC" : "SOL"),
+  ).toUpperCase();
+  if (asset !== "SOL" && asset !== "USDC") {
+    throw new Error(`Unsupported ARKHE_X402_ASSET: ${asset} (use SOL or USDC)`);
+  }
+
+  const decimals = asset === "USDC" ? 6 : 9;
+  const mint =
+    asset === "USDC"
+      ? env.ARKHE_X402_USDC_MINT ||
+        (isMainnet ? MAINNET_USDC_MINT : DEVNET_USDC_MINT)
+      : null;
+  const defaultMinor = asset === "USDC" ? "50000" : "5000000"; // $0.05 USDC or 0.005 SOL
+  const priceMinor = BigInt(
+    env.ARKHE_X402_PRICE_MINOR || env.ARKHE_X402_PRICE_LAMPORTS || defaultMinor,
+  );
+  const payTo = env.ARKHE_X402_PAY_TO || (isMainnet ? "" : DEFAULT_VAULT_OWNER);
+  const maxTxAgeSec = Number(env.ARKHE_X402_MAX_TX_AGE_SEC || "900");
+
+  const mainnetErrors = [];
+  if (isMainnet) {
+    if (!rpcUrl) {
+      mainnetErrors.push(
+        "SOLANA_RPC_URL is required on Mainnet (use a dedicated provider such as Helius, QuickNode, or Triton).",
+      );
+    } else if (
+      !dedicatedRpc &&
+      env.ARKHE_ALLOW_PUBLIC_MAINNET_RPC !== "true"
+    ) {
+      mainnetErrors.push(
+        "Public api.mainnet-beta.solana.com is blocked on Mainnet to avoid HTTP 429 failures; configure a dedicated SOLANA_RPC_URL (Helius, QuickNode, or Triton).",
+      );
+    }
+    if (!payTo || !isValidPubkey(payTo)) {
+      mainnetErrors.push(
+        "ARKHE_X402_PAY_TO must be set to a valid Solana Mainnet treasury public key.",
+      );
+    }
+    if (
+      !env.ARKHE_X402_CHALLENGE_SECRET ||
+      env.ARKHE_X402_CHALLENGE_SECRET.length < 24
+    ) {
+      mainnetErrors.push(
+        "ARKHE_X402_CHALLENGE_SECRET (>= 24 chars) is required on Mainnet.",
+      );
+    }
+  }
+
+  const explorerClusterParam = isMainnet ? "" : "?cluster=devnet";
+  const displayAmount = formatTokenAmount(priceMinor, decimals);
+
+  return {
+    cluster,
+    isMainnet,
+    isDevnet: !isMainnet,
+    expectedGenesis,
+    network,
+    rpcUrl,
+    rpcMode: dedicatedRpc ? "dedicated" : isMainnet ? "public-blocked" : "public-devnet",
+    explorerClusterParam,
+    mainnetErrors,
+    x402: {
+      asset,
+      mint,
+      decimals,
+      priceMinor,
+      priceMinorStr: priceMinor.toString(),
+      display: `${displayAmount} ${asset} (${isMainnet ? "Mainnet" : "Devnet"})`,
+      payTo,
+      maxTxAgeSec,
+    },
+  };
+}
 
 export function base58Encode(bytes) {
   const buf = Buffer.from(bytes);
@@ -370,8 +489,147 @@ export async function assertDevnetCluster(rpcUrl = DEVNET_RPC_URL) {
   return {
     genesis,
     isDevnet: genesis === DEVNET_GENESIS_HASH,
+    isMainnet: false,
     network: `solana:${genesis}`,
   };
+}
+
+export async function assertActiveCluster(
+  rpcUrl,
+  config = getRuntimeSolanaConfig(),
+  rpcFn = solanaRpcCall,
+) {
+  const genesis = await rpcFn("getGenesisHash", [], rpcUrl);
+  if (config.isDevnet && genesis === MAINNET_GENESIS_HASH) {
+    throw new Error("FAIL-CLOSED: refusing Solana Mainnet-Beta genesis hash in Devnet mode");
+  }
+  if (genesis !== config.expectedGenesis) {
+    throw new Error(
+      `FAIL-CLOSED: RPC genesis ${genesis} does not match expected ${config.cluster} genesis ${config.expectedGenesis}`,
+    );
+  }
+  return {
+    genesis,
+    cluster: config.cluster,
+    isDevnet: config.isDevnet,
+    isMainnet: config.isMainnet,
+    network: `solana:${genesis}`,
+  };
+}
+
+/**
+ * Pure settlement evaluator for BOTH native SOL (`preBalances`/`postBalances`)
+ * and SPL Token USDC (`preTokenBalances`/`postTokenBalances` on `payTo`'s ATA).
+ */
+export function evaluateSolanaPayment(
+  tx,
+  {
+    asset = "SOL",
+    mint = null,
+    payTo,
+    minAmountMinor,
+    maxTxAgeSec = 900,
+    nowUnixSec = Math.floor(Date.now() / 1000),
+  },
+) {
+  if (!tx) {
+    return { ok: false, reason: "Payment transaction not found on Solana" };
+  }
+  if (tx.meta?.err !== null) {
+    return { ok: false, reason: "Payment transaction failed on-chain" };
+  }
+  if (
+    maxTxAgeSec > 0 &&
+    typeof tx.blockTime === "number" &&
+    nowUnixSec - tx.blockTime > maxTxAgeSec
+  ) {
+    return {
+      ok: false,
+      reason: `Payment transaction is older than ${maxTxAgeSec}s freshness window`,
+    };
+  }
+
+  const keys = (tx.transaction?.message?.accountKeys || []).map((k) =>
+    typeof k === "string" ? k : k?.pubkey,
+  );
+  const payer = keys[0] || null;
+  const required = BigInt(minAmountMinor);
+
+  if (asset === "SOL") {
+    const idx = keys.indexOf(payTo);
+    if (idx === -1) {
+      return {
+        ok: false,
+        reason: `payTo account ${payTo} not present in transaction`,
+      };
+    }
+    const pre = BigInt(tx.meta?.preBalances?.[idx] ?? 0);
+    const post = BigInt(tx.meta?.postBalances?.[idx] ?? 0);
+    const received = post - pre;
+    if (received < required) {
+      return {
+        ok: false,
+        reason: `received ${received.toString()} lamports < required ${required.toString()} lamports`,
+      };
+    }
+    return {
+      ok: true,
+      asset: "SOL",
+      slot: tx.slot,
+      blockTime: tx.blockTime ?? null,
+      receivedMinor: received.toString(),
+      receivedLamports: received.toString(),
+      payer,
+    };
+  }
+
+  if (asset === "USDC") {
+    if (!mint) {
+      return { ok: false, reason: "USDC mint address is not configured" };
+    }
+    const preByIndex = new Map();
+    for (const entry of tx.meta?.preTokenBalances || []) {
+      if (entry?.mint === mint && entry?.owner === payTo) {
+        const raw = BigInt(entry?.uiTokenAmount?.amount ?? "0");
+        preByIndex.set(entry.accountIndex, raw);
+      }
+    }
+
+    let totalDelta = 0n;
+    let matchedTokenAccount = null;
+    for (const entry of tx.meta?.postTokenBalances || []) {
+      if (entry?.mint !== mint || entry?.owner !== payTo) continue;
+      const postRaw = BigInt(entry?.uiTokenAmount?.amount ?? "0");
+      const preRaw = preByIndex.get(entry.accountIndex) ?? 0n;
+      const delta = postRaw - preRaw;
+      if (delta > 0n) {
+        totalDelta += delta;
+        if (!matchedTokenAccount && typeof entry.accountIndex === "number") {
+          matchedTokenAccount = keys[entry.accountIndex] || null;
+        }
+      }
+    }
+
+    if (totalDelta < required) {
+      return {
+        ok: false,
+        reason: `received ${totalDelta.toString()} USDC minor units < required ${required.toString()} for mint ${mint} owner ${payTo}`,
+      };
+    }
+
+    return {
+      ok: true,
+      asset: "USDC",
+      mint,
+      tokenAccount: matchedTokenAccount,
+      slot: tx.slot,
+      blockTime: tx.blockTime ?? null,
+      receivedMinor: totalDelta.toString(),
+      payer,
+    };
+  }
+
+  return { ok: false, reason: `Unsupported payment asset: ${asset}` };
 }
 
 export async function fetchAccountBuffer(address, rpcUrl = DEVNET_RPC_URL) {
@@ -411,7 +669,6 @@ export function extractMemoPayloadsFromTx(tx) {
       }
     }
   }
-  // Also inspect logMessages for `Program log: Memo (len ...): "..."`
   const logs = tx?.meta?.logMessages || [];
   for (const line of logs) {
     const match = line.match(/^Program log: Memo \(len \d+\): "(.+)"$/);
@@ -476,7 +733,7 @@ export function getFeePayerFromTx(tx) {
   return typeof first === "string" ? first : first?.pubkey || null;
 }
 
-export function setCorsHeaders(res) {
+export function setCorsHeaders(res, network = `solana:${DEVNET_GENESIS_HASH}`) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader(
@@ -487,7 +744,7 @@ export function setCorsHeaders(res) {
     "Access-Control-Expose-Headers",
     "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-Arkhe-Network",
   );
-  res.setHeader("X-Arkhe-Network", `solana:${DEVNET_GENESIS_HASH}`);
+  res.setHeader("X-Arkhe-Network", network);
 }
 
 export async function readJsonBody(req) {

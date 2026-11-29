@@ -865,9 +865,13 @@ export function verifyArkheReceipt(input) {
 }
 
 // Stateless HMAC-signed x402 challenge tokens (safe across Vercel serverless instances)
-const CHALLENGE_SECRET =
-  process.env.ARKHE_X402_CHALLENGE_SECRET ||
-  "arkhe-devnet-x402-stateless-challenge-v1";
+function resolveChallengeSecret(override) {
+  return (
+    override ||
+    process.env.ARKHE_X402_CHALLENGE_SECRET ||
+    "arkhe-devnet-x402-stateless-challenge-v1"
+  );
+}
 
 export function createX402Challenge({
   network,
@@ -876,6 +880,7 @@ export function createX402Challenge({
   payTo,
   resource,
   ttlSec = 300,
+  secret,
 }) {
   const nonce = randomBytes(16).toString("hex");
   const expiresAt = Math.floor(Date.now() / 1000) + ttlSec;
@@ -899,7 +904,7 @@ export function createX402Challenge({
       },
     ],
   };
-  const mac = createHmac("sha256", CHALLENGE_SECRET)
+  const mac = createHmac("sha256", resolveChallengeSecret(secret))
     .update(`${nonce}|${expiresAt}|${network}|${asset}|${amount}|${payTo}`)
     .digest("hex");
   payload.accepts[0].extra.mac = mac;
@@ -914,10 +919,11 @@ export function verifyX402ChallengeMac({
   asset,
   amount,
   payTo,
+  secret,
 }) {
   if (!nonce || !expiresAt || !mac) return false;
   if (Math.floor(Date.now() / 1000) > Number(expiresAt)) return false;
-  const expected = createHmac("sha256", CHALLENGE_SECRET)
+  const expected = createHmac("sha256", resolveChallengeSecret(secret))
     .update(`${nonce}|${expiresAt}|${network}|${asset}|${amount}|${payTo}`)
     .digest("hex");
   if (expected.length !== mac.length) return false;

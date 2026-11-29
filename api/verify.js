@@ -1,10 +1,10 @@
 import {
   ARKHE_GUARD_PROGRAM_ID,
-  assertDevnetCluster,
-  DEVNET_RPC_URL,
+  assertActiveCluster,
   extractArkheGuardEvents,
   extractMemoPayloadsFromTx,
   getFeePayerFromTx,
+  getRuntimeSolanaConfig,
   isValidSignature,
   parseArkheProofMemo,
   readJsonBody,
@@ -13,7 +13,8 @@ import {
 } from "./_lib/solana.js";
 
 export default async function handler(req, res) {
-  setCorsHeaders(res);
+  const config = getRuntimeSolanaConfig();
+  setCorsHeaders(res, config.network);
   if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "GET" && req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -44,8 +45,15 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Invalid transaction signature." });
   }
 
+  if (config.isMainnet && config.mainnetErrors.length > 0) {
+    return res.status(503).json({
+      error: "Mainnet RPC configuration incomplete",
+      reasons: config.mainnetErrors,
+    });
+  }
+
   try {
-    const cluster = await assertDevnetCluster(DEVNET_RPC_URL);
+    const cluster = await assertActiveCluster(config.rpcUrl, config);
     const tx = await solanaRpcCall(
       "getTransaction",
       [
@@ -56,7 +64,7 @@ export default async function handler(req, res) {
           maxSupportedTransactionVersion: 0,
         },
       ],
-      DEVNET_RPC_URL,
+      config.rpcUrl,
     );
 
     if (!tx) {
@@ -65,7 +73,7 @@ export default async function handler(req, res) {
         verdict: "NOT_FOUND",
         network: cluster.network,
         signature,
-        error: "Transaction not found on Solana Devnet (confirmed commitment).",
+        error: `Transaction not found on Solana ${config.cluster} (confirmed commitment).`,
       });
     }
 
@@ -85,11 +93,7 @@ export default async function handler(req, res) {
 
     let fingerprintMatch = "NOT_PERFORMED";
     if (expectedFingerprint) {
-      const candidates = [
-        proof?.fingerprint,
-        proof?.blake3,
-        proof?.sha256,
-      ]
+      const candidates = [proof?.fingerprint, proof?.blake3, proof?.sha256]
         .filter(Boolean)
         .map((s) => String(s).toLowerCase());
       fingerprintMatch = candidates.includes(expectedFingerprint)
@@ -109,10 +113,11 @@ export default async function handler(req, res) {
     return res.status(200).json({
       verified: overall === "PASS",
       verdict: overall,
+      cluster: config.cluster,
       network: cluster.network,
       genesis: cluster.genesis,
       signature,
-      explorerUrl: `https://explorer.solana.com/tx/${signature}?cluster=devnet`,
+      explorerUrl: `https://explorer.solana.com/tx/${signature}${config.explorerClusterParam}`,
       slot: tx.slot,
       blockTime: tx.blockTime,
       blockTimeIso: tx.blockTime ? new Date(tx.blockTime * 1000).toISOString() : null,
@@ -121,7 +126,7 @@ export default async function handler(req, res) {
       txError: tx.meta?.err ?? null,
       computeUnitsConsumed: tx.meta?.computeUnitsConsumed ?? null,
       checks: {
-        cluster: cluster.isDevnet ? "PASS" : "FAIL",
+        cluster: "PASS",
         transaction: txSuccess ? "PASS" : "FAIL",
         memoProof: proof ? "PASS" : "NOT_FOUND",
         walletBinding,
@@ -131,18 +136,18 @@ export default async function handler(req, res) {
       proof,
       rawMemos,
       arkheGuard: {
-        programId: ARKHE_GUARD_PROGRAM_ID,
+        programId: config.isDevnet ? ARKHE_GUARD_PROGRAM_ID : null,
         invoked: guard.invokedProgram,
         events: guard.events,
       },
       notes: [
-        "Verification reads live Solana Devnet state and recomputes cryptographic bindings only (Arkhe I1).",
+        `Verification reads live Solana ${config.cluster} state and recomputes cryptographic bindings only (Arkhe I1).`,
         "A PASS result proves on-chain inclusion at the stated slot, never legal copyright ownership or execution authority (Arkhe I2).",
       ],
     });
   } catch (err) {
     return res.status(502).json({
-      error: "Solana Devnet lookup failed",
+      error: `Solana ${config.cluster} lookup failed`,
       detail: err?.message || String(err),
     });
   }

@@ -1,5 +1,5 @@
 import {
-  DEVNET_RPC_URL,
+  getRuntimeSolanaConfig,
   readJsonBody,
   setCorsHeaders,
   solanaRpcCall,
@@ -20,10 +20,21 @@ const ALLOWED_METHODS = new Set([
 ]);
 
 export default async function handler(req, res) {
-  setCorsHeaders(res);
+  const config = getRuntimeSolanaConfig();
+  setCorsHeaders(res, config.network);
   if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
+  }
+  if (config.isMainnet && config.mainnetErrors.length > 0) {
+    return res.status(503).json({
+      jsonrpc: "2.0",
+      id: null,
+      error: {
+        code: -32000,
+        message: `Mainnet RPC proxy disabled until configured: ${config.mainnetErrors.join("; ")}`,
+      },
+    });
   }
 
   try {
@@ -35,14 +46,14 @@ export default async function handler(req, res) {
         id,
         error: {
           code: -32601,
-          message: `RPC method not allowlisted on Arkhe Devnet proxy: ${method}`,
+          message: `RPC method not allowlisted on Arkhe ${config.cluster} proxy: ${method}`,
         },
       });
     }
     const result = await solanaRpcCall(
       method,
       Array.isArray(params) ? params : [],
-      DEVNET_RPC_URL,
+      config.rpcUrl,
     );
     return res.status(200).json({ jsonrpc: "2.0", id, result });
   } catch (err) {
@@ -51,7 +62,7 @@ export default async function handler(req, res) {
       id: null,
       error: {
         code: -32000,
-        message: err?.message || "Solana Devnet proxy error",
+        message: err?.message || `Solana ${config.cluster} proxy error`,
       },
     });
   }
